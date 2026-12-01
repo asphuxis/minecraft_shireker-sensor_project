@@ -193,7 +193,7 @@ void loop() {
     Serial.println(signalCounter);
     printNumber();
 
-    if (!audio.isPlaying()) {      
+    if (!audio.isPlaying()) {
       playRandomSound();
     }
 
@@ -209,8 +209,8 @@ ISR(TIMER1_COMPA_vect){
   millisCounter++;
 }
 
-// // inteterrupt service routine INT0
-// ISR(INT0_vect){  
-//   signalCounter = 0;
-//   printNumber();
-// }
+// inteterrupt service routine INT0
+ISR(INT0_vect){  
+  signalCounter = 0;
+  printNumber();
+}
