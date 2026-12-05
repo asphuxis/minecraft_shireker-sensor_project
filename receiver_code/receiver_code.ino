@@ -2,16 +2,16 @@
 #include <SPI.h>
 #include <TMRpcm.h>
 #include <util/atomic.h>
+#include <avr/wdt.h>
 
 #define SD_CS 4
 
 TMRpcm audio;
 
 //volatile uint8_t secCounter = 0;
-volatile unsigned long millisCounter = 0;
+volatile unsigned long long millisCounter = 0;
 volatile uint8_t signalCounter = 0;
 volatile bool flag = 0;
-bool value = 0;
 
 const char* audioFiles[] = {"shriek1.wav", "shriek2.wav", "shriek3.wav", "shriek4.wav", "shriek5.wav"};
 const int numFiles = sizeof(audioFiles) / sizeof(audioFiles[0]);
@@ -74,40 +74,29 @@ void initButton(){
   EIMSK |= (1 << INT0);
 }
 
-void initTimerCounter1(){
 
-  // Timer/Counter Control Register 
-  TCCR1A = 0x00;  //Normal Mode
-  TCCR1B = 0x00;  //TC1 is OFF
+void initTimerCounter2(){
+  TCCR2A = 0x00;  // normal mode
+  TCCR2B = 0x00;  // TC0 off
   
-  // set prescaler to 64 and CTC (Clear Timer on Compare Match)
-  TCCR1B |= (1 << CS11) | (1 << CS10) | (1 << WGM12);
+  TCCR2A |= (1 << WGM21); // Waveform Generation Mode
+  TCCR2B = (1 << CS22); // set prescaler to 64
 
-  // Output Compare Register 
-  // 1 ms time delay, prescaler 64
-  // (249 + 1) / 250000 = 1 ms
-  OCR1A = 249;
-
+  // Output Compare Register
+  // 1 ms time delay, prescaler 
+  //(16000000 / (64 * 1000)) - 1 = 249
+  OCR2A = 249;
+	
+  TCNT2 = 0; // set the counter to 0
+  
   // Timer Interrupt Mask Register 
-  TIMSK1 |= (1 << OCIE1A);
+  TIMSK2 |= (1 << OCIE2A);
 }
 
-// void initTimerCounter0(){
-
-//   TCCR0A = 0x00;  // normal mode
-//   TCCR0B = 0x00;  // TC0 off
-
-//   TCCR0A |= (1 << WGM01);
-//   TCCR0B = (1 << CS01) | (1 << CS00);
-
-//   // Output Compare Register
-//   // 1 ms time delay, prescaler 
-//   //(16000000 / (64 * 1000)) - 1 = 249
-//   OCR0A = 249;  
-
-//   // Timer Interrupt Mask Register 
-//   TIMSK0 |= (1 << OCIE0A);
-// }
+void initWatchdog(){
+  wdt_reset();  // Clear watchdog timer
+  wdt_enable(WDTO_500MS);
+}
 
 // =====================================================================
 
@@ -137,17 +126,17 @@ void printNumber(){
 }
 
 
-unsigned long customMillis(){
-  unsigned long millis = 0;
+unsigned long long customMillis(){
+  unsigned long long m = 0;
 
   ATOMIC_BLOCK(ATOMIC_RESTORESTATE){
-    millis = millisCounter;
+    m = millisCounter;
   }
-  return millis;
+  return m;
 }
 
 bool readReceiverValue(){
-  return digitalRead(8);
+  return PINB & 0b00000001;
 }
 
 // =====================================================================
@@ -170,8 +159,8 @@ void setup() {
   initSegDisplay();
   initButton();
   initReceiver();
-  initTimerCounter1();
-  // initTimerCounter0();
+  initTimerCounter2();
+  initWatchdog();
 
   printNumber();
 
@@ -180,37 +169,50 @@ void setup() {
 
 void loop() {
 
-  static bool lastValue = 0;
-  static unsigned long previousMillis = 0;
+  static bool lastValue = 0, value = 0;
+  static unsigned long long previousMillis = 0;
 
-  value = readReceiverValue(); 
   unsigned long currentMillis = customMillis();
 
-  if (value && !lastValue && currentMillis - previousMillis >= 30){
-    // kasvata arvoa ja soita ääni  
+  value = readReceiverValue(); 
+
+  if (value && !lastValue && currentMillis - previousMillis >= 50){
+
     previousMillis = currentMillis;
-    signalCounter = (signalCounter + 1) % 5;
+
+    if(signalCounter < 4)
+      signalCounter++;
+    // signalCounter = (signalCounter + 1) % 5;
+
     Serial.println(signalCounter);
     printNumber();
 
-    if (!audio.isPlaying()) {      
+    if (!audio.isPlaying() && signalCounter == 4) {      
       playRandomSound();
     }
 
     value = 0;   
 
   }
-  lastValue = value; 
-  
+  lastValue = value;  
+
+  // Decrease and print Counter every 30 seconds 
+  if(currentMillis - previousMillis >= 30000 && signalCounter >= 1){    
+    signalCounter--;
+    printNumber();
+    previousMillis = currentMillis;
+  }
+
+  wdt_reset();  // Clear watchdog timer
 }
 
-// inteterrupt service routine timer1
-ISR(TIMER1_COMPA_vect){
+// Inteterrupt Service Routine timer2
+ISR(TIMER2_COMPA_vect){
   millisCounter++;
 }
 
-// // inteterrupt service routine INT0
-// ISR(INT0_vect){  
-//   signalCounter = 0;
-//   printNumber();
-// }
+// inteterrupt service routine INT0
+ISR(INT0_vect){  
+  signalCounter = 0;
+  printNumber();
+}
