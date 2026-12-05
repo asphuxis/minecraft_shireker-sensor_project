@@ -187,7 +187,7 @@ void loop() {
     Serial.println(signalCounter);
     printNumber();
 
-    if (!audio.isPlaying() && signalCounter == 4) {      
+    if (!audio.isPlaying() && signalCounter == 4) {
       playRandomSound();
     }
 
