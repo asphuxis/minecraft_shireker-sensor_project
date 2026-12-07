@@ -3,17 +3,19 @@
 #include <TMRpcm.h>
 #include <util/atomic.h>
 #include <avr/wdt.h>
-
-#define SD_CS 4
+#include <EEPROM.h>
 
 TMRpcm audio;
 
-//volatile uint8_t secCounter = 0;
+const uint8_t COUNTER_ADDR = 10;
+const uint8_t SD_CS = 4;
+
 volatile unsigned long long millisCounter = 0;
+volatile bool spawnFlag = false, saveFlag = false;
 volatile uint8_t signalCounter = 0;
-volatile bool flag = 0;
 
 const char* audioFiles[] = {"shriek1.wav", "shriek2.wav", "shriek3.wav", "shriek4.wav", "shriek5.wav"};
+const char* spawnFile = "spawn.wav";
 const int numFiles = sizeof(audioFiles) / sizeof(audioFiles[0]);
 
 int8_t lastIndex = -1;
@@ -95,10 +97,22 @@ void initTimerCounter2(){
 
 void initWatchdog(){
   wdt_reset();  // Clear watchdog timer
-  wdt_enable(WDTO_500MS);
+  wdt_enable(WDTO_2S);
 }
 
 // =====================================================================
+
+void loadEepromCounter(){
+  EEPROM.get(COUNTER_ADDR, signalCounter);
+
+  if (signalCounter > 4) {
+    signalCounter = 0;
+  }
+}
+
+void saveEepromCounter(){
+  EEPROM.put(COUNTER_ADDR, signalCounter);
+}
 
 //
 void playRandomSound(){
@@ -117,6 +131,13 @@ void playRandomSound(){
   lastIndex = index;
 
   audio.play(audioFiles[index]);
+}
+
+void playSpawnSound(){
+  if(!spawnFile)
+    return;
+
+  audio.play(spawnFile);
 }
 
 // Update 7-segment display pins (PB2-PB4 and PD3, PD5-PD7) without affecting other pins
@@ -143,7 +164,10 @@ bool readReceiverValue(){
 
 void setup() {  
 
-  Serial.begin(115200);
+  // reset watchdog
+  MCUSR = 0;
+  wdt_disable();
+
   cli();  // disable interrupts 
 
   // generate random seed from floating analog pin value and micros
@@ -162,6 +186,8 @@ void setup() {
   initTimerCounter2();
   initWatchdog();
 
+  // get signalCounter from EEPROM and print the number to 7-seg
+  loadEepromCounter();
   printNumber();
 
   sei();  // Enable global interrupts
@@ -170,9 +196,9 @@ void setup() {
 void loop() {
 
   static bool lastValue = 0, value = 0;
-  static unsigned long long previousMillis = 0;
+  static unsigned long long previousMillis = 0, decreaseMillis = 0;
 
-  unsigned long currentMillis = customMillis();
+  unsigned long long currentMillis = customMillis();
 
   value = readReceiverValue(); 
 
@@ -182,25 +208,40 @@ void loop() {
 
     if(signalCounter < 4)
       signalCounter++;
-    // signalCounter = (signalCounter + 1) % 5;
 
-    Serial.println(signalCounter);
     printNumber();
+    saveFlag = true;    
 
-    if (!audio.isPlaying() && signalCounter == 4) {
+    if (signalCounter == 4) {
+      spawnFlag = true;
+    }
+
+    if (!audio.isPlaying()) {
       playRandomSound();
     }
 
-    value = 0;   
-
+    value = 0;
   }
   lastValue = value;  
 
   // Decrease and print Counter every 30 seconds 
-  if(currentMillis - previousMillis >= 30000 && signalCounter >= 1){    
+  if(currentMillis - decreaseMillis >= 30000 && signalCounter >= 1){    
     signalCounter--;
     printNumber();
-    previousMillis = currentMillis;
+    decreaseMillis = currentMillis;
+    saveFlag = true;
+  }
+
+  // play the spawning sound
+  if (spawnFlag && !audio.isPlaying()) {
+    spawnFlag = false;
+    playSpawnSound();
+  }
+
+  // save the signalCounter to EEPROM after reset
+  if (saveFlag){
+    saveFlag = false;
+    saveEepromCounter();
   }
 
   wdt_reset();  // Clear watchdog timer
@@ -215,4 +256,5 @@ ISR(TIMER2_COMPA_vect){
 ISR(INT0_vect){  
   signalCounter = 0;
   printNumber();
+  saveFlag = true;
 }
