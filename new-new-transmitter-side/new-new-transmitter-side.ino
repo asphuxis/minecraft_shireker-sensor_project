@@ -3,20 +3,20 @@
 #include <TMRpcm.h>
 #include <avr/io.h>
 
-#define SD_CS 4
-#define Button_D2 2
+#define SD_CS 4 // Määrietään SD-kortti shieldin pinni
+#define Button_D2 2 // Määritetään RF-lähettimen "Nappi" 
 
 
-TMRpcm audio;
+TMRpcm audio; // Luo ääniluokan
 
-const char* audioSensor[] = {"sensor1.wav", "sensor2.wav", "sensor3.wav", "sensor4.wav", "sensor5.wav"};
+const char* audioSensor[] = {"sensor1.wav", "sensor2.wav", "sensor3.wav", "sensor4.wav", "sensor5.wav"}; // Soitettavien äänitiedostojen nimet taulukosssa
 
 int soundCount = 0;
 
-void playSculkEffect(){
+void playSculkEffect(){ // Funktio äänitehosteiden soittamista varten
   
   const char** files = nullptr;
-  files=audioSensor;
+  files=audioSensor; 
   Serial.println(files[soundCount]);
   Serial.println(soundCount);
   audio.play((char*)files[soundCount]);
@@ -29,7 +29,7 @@ void playSculkEffect(){
 
 }
 
-void sendDataOverRF(){
+void sendDataOverRF(){ // Funktio tietojen lähetystä varten
   digitalWrite(Button_D2, HIGH);
   delay(50);
   digitalWrite(Button_D2, LOW);
@@ -55,17 +55,17 @@ void setup() {
     Serial.println("SD initialization failed!");
     return;
   }
-  audio.speakerPin = 9;
-  audio.setVolume(5);   // 0 to 7
-  audio.quality(1);
+  audio.speakerPin = 9; // Määritetään kajarin pinni
+  audio.setVolume(5);   // 0 - 7
+  audio.quality(1); // Imma be fr en tiiä mitä tää tekee :D Ei huomattu eroa ku vaihettiin tätä
 
 }
 
 void loop() {
 
-  ADCSRA |= (1 << ADSC);
-  while (ADCSRA & (1 << ADSC));
-  uint16_t soundValue = ADC;
+  ADCSRA |= (1 << ADSC); // Määrittää ADCSRA-rekisterin ADSC-bittiin arvo 1
+  while (ADCSRA & (1 << ADSC)); 
+  uint16_t soundValue = ADC; // Määrittä mitatun "samplen" soundValue-muuttujaan
   
   Serial.println(soundValue);
 
