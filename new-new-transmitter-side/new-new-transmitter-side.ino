@@ -45,7 +45,7 @@ void setup() {
   // Määritetään A0 syöttöpinniks, tän voi salee vaihtaa mut 6 ja 7 on "ongelmallisia" ehkä emt pitää kysyä
   DDRC &= ~(1 << DDC0);
 
-  // Referenssijännitteen valinta -> otetaan käyttöön AVCC eli 5V refe
+  // Referenssijännitteen valinta -> otetaan käyttöön AVCC eli 5V referenssijännite
   ADMUX = (1 << REFS0);
 
   // Prescaler käyttöönotto ja määritys; 1,1,1 == 128
@@ -57,7 +57,7 @@ void setup() {
   }
   audio.speakerPin = 9; // Määritetään kajarin pinni
   audio.setVolume(5);   // 0 - 7
-  audio.quality(1); // Imma be fr en tiiä mitä tää tekee :D Ei huomattu eroa ku vaihettiin tätä
+  audio.quality(1); // Muuttaa signaalikäsittelyä siten, että signaalin näytteistäminen tehdään 2x signaalin kaistaleveyden verran. Parantaa äänenlaatua, kuten nimi kertoo.
 
 }
 
@@ -69,10 +69,10 @@ void loop() {
   
   Serial.println(soundValue);
 
-  if(soundValue > 200){
+  if(soundValue > 200){ // Tarkistusfunktio äänirajan ylitykselle; jos raja ylittyy, ajetaan datan lähetys ja äänitehostefunktiot
     playSculkEffect();
     sendDataOverRF();
-    delay(500);
+    delay(500); // Ettei dataa lähetetä liian monta kertaa samanaikaisesti
   }
 
   delay(100);
